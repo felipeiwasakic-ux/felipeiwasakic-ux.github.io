@@ -60,6 +60,12 @@
             Sube un archivo en Excel (<code class="bg-black/25 px-1.5 py-0.5 rounded text-amber-100">.xlsx</code>, <code class="bg-black/25 px-1.5 py-0.5 rounded text-amber-100">.xls</code>), CSV (<code class="bg-black/25 px-1.5 py-0.5 rounded text-amber-100">.csv</code>) o texto (<code class="bg-black/25 px-1.5 py-0.5 rounded text-amber-100">.txt</code>) con tus datos tabulados para calcular y graficar al instante.
           </p>
         </div>
+        <!-- Tarjeta visible de datos del alumno y docente en el encabezado -->
+        <div class="bg-black/25 border border-white/20 rounded-xl px-4 py-3 text-xs sm:text-sm shrink-0 space-y-1">
+          <p><span class="text-amber-200 font-semibold">Alumno:</span> <span class="text-white font-bold">Felipe Iwasaki Cuya</span></p>
+          <p><span class="text-amber-200 font-semibold">Docente:</span> <span class="text-white font-bold">Josue Miranda</span></p>
+          <p><span class="text-amber-200 font-semibold">Curso:</span> <span class="text-white">Métodos Numéricos</span></p>
+        </div>
       </div>
     </div>
   </header>
@@ -359,20 +365,10 @@
 
   <!-- Lógica de la aplicación -->
   <script>
-    /**
-     * Estado global de la aplicación:
-     * - currentDataset: puntos (x, y) cargados y validados.
-     * - currentSpline: objeto del último spline cúbico calculado (para el evaluador interactivo).
-     * - splineChartInstance / rk4ChartInstance: instancias de Chart.js para destruir antes de redibujar.
-     */
     let currentDataset = null;
     let currentSpline = null;
     let splineChartInstance = null;
     let rk4ChartInstance = null;
-
-    /* =========================================================================
-     * 1. UTILIDADES DE INTERFAZ Y MENSAJES
-     * ========================================================================= */
 
     function showMessage(text, type = "error") {
       const box = document.getElementById("messageBox");
@@ -414,13 +410,6 @@
       bar.classList.remove("hidden");
     }
 
-    /* =========================================================================
-     * 2. LECTURA Y VALIDACIÓN DE ARCHIVOS (.xlsx, .xls, .csv, .txt)
-     * ========================================================================= */
-
-    /**
-     * Normaliza, ordena y valida un arreglo de pares [x, y].
-     */
     function normalizePairs(rawPairs) {
       const valid = [];
       for (const pair of rawPairs) {
@@ -436,10 +425,8 @@
         throw new Error("El archivo debe contener al menos 3 pares de datos numéricos válidos (x, y).");
       }
 
-      // Ordenar ascendentemente por x
       valid.sort((a, b) => a[0] - b[0]);
 
-      // Eliminar abscisas duplicadas exactas para evitar división por cero en Splines
       const x = [];
       const y = [];
       for (let i = 0; i < valid.length; i++) {
@@ -456,10 +443,6 @@
       return { x, y };
     }
 
-    /**
-     * Parser inteligente para archivos .csv y .txt.
-     * Soporta comas, punto y coma, tabulaciones o espacios múltiples, ignorando cabeceras de texto.
-     */
     function parseTextData(text) {
       const lines = text.split(/\r?\n/);
       const pairs = [];
@@ -492,9 +475,6 @@
       return normalizePairs(pairs);
     }
 
-    /**
-     * Lee el archivo seleccionado por el usuario usando SheetJS (Excel) o FileReader (TXT/CSV).
-     */
     async function parseUploadedFile(file) {
       const name = (file.name || "").toLowerCase();
 
@@ -524,28 +504,18 @@
       throw new Error("Formato de archivo no soportado. Usa .xlsx, .xls, .csv o .txt.");
     }
 
-    /* =========================================================================
-     * 3. ALGORITMO DE SPLINE CÚBICO NATURAL (ALGORITMO DE THOMAS)
-     * ========================================================================= */
-
-    /**
-     * Construye el Spline Cúbico Natural:
-     * S_i(x) = a_i + b_i(x - x_i) + c_i(x - x_i)^2 + d_i(x - x_i)^3
-     */
     function buildNaturalCubicSpline(x, y) {
-      const n = x.length - 1; // número de tramos
+      const n = x.length - 1;
       const h = new Array(n);
       for (let i = 0; i < n; i++) {
         h[i] = x[i + 1] - x[i];
       }
 
-      // Lado derecho del sistema tridiagonal para c_1 ... c_{n-1}
       const alpha = new Array(n + 1).fill(0);
       for (let i = 1; i < n; i++) {
         alpha[i] = (3 / h[i]) * (y[i + 1] - y[i]) - (3 / h[i - 1]) * (y[i] - y[i - 1]);
       }
 
-      // Algoritmo de Thomas (eliminación hacia adelante + sustitución hacia atrás)
       const l = new Array(n + 1).fill(1);
       const mu = new Array(n + 1).fill(0);
       const z = new Array(n + 1).fill(0);
@@ -580,7 +550,6 @@
         });
       }
 
-      // Localiza el tramo correspondiente a un valor xVal
       function findSegment(xVal) {
         if (xVal <= x[0]) return segments[0];
         if (xVal >= x[n]) return segments[n - 1];
@@ -621,10 +590,6 @@
       };
     }
 
-    /* =========================================================================
-     * 4. MÉTODO DE RUNGE-KUTTA DE 4.º ORDEN (RK4)
-     * ========================================================================= */
-
     function solveRK4(tData, yData, h, tFinOverride, spline) {
       if (!Number.isFinite(h) || h <= 0) {
         throw new Error("El tamaño de paso h debe ser un número mayor que 0.");
@@ -638,7 +603,6 @@
         throw new Error(`El valor de t final debe ser mayor que t_0 (${fmtNum(t0, 4)}).`);
       }
 
-      // Tasa empírica dy/dt = S'(t)
       const f = (tVal, _yVal) => spline.derivative(tVal);
 
       let tCurr = t0;
@@ -673,10 +637,6 @@
       };
     }
 
-    /* =========================================================================
-     * 5. RENDERIZADO DE RESULTADOS Y GRÁFICOS (Chart.js)
-     * ========================================================================= */
-
     function renderSplineResult(x, y, spline) {
       currentSpline = spline;
 
@@ -684,13 +644,11 @@
       document.getElementById("splineDomain").textContent = `[${fmtNum(spline.xMin, 4)}, ${fmtNum(spline.xMax, 4)}]`;
       document.getElementById("splineSegmentsCount").textContent = spline.segments.length;
 
-      // Reiniciar evaluador interactivo con un valor medio sugerido
       const midX = (spline.xMin + spline.xMax) / 2;
       document.getElementById("evalXInput").value = fmtNum(midX, 4);
       document.getElementById("evalResultValue").textContent = fmtNum(spline.evaluate(midX), 6);
       document.getElementById("evalErrorText").classList.add("hidden");
 
-      // Llenar tabla de coeficientes
       const tbody = document.getElementById("splineTableBody");
       tbody.innerHTML = "";
       for (const seg of spline.segments) {
@@ -707,11 +665,9 @@
         tbody.appendChild(tr);
       }
 
-      // Mostrar tarjeta antes de renderizar Chart.js para cálculo correcto de dimensiones
       const section = document.getElementById("splineSection");
       section.classList.remove("hidden");
 
-      // Generar malla densa para la curva suave del Spline
       const curvePoints = [];
       const samples = 220;
       for (let i = 0; i <= samples; i++) {
@@ -787,7 +743,6 @@
       document.getElementById("rk4YFinal").textContent = fmtNum(rk4.yFinal, 6);
       document.getElementById("rk4TotalSteps").textContent = rk4.steps.length;
 
-      // Llenar tabla de iteraciones
       const tbody = document.getElementById("rk4TableBody");
       tbody.innerHTML = "";
       for (const p of rk4.steps) {
@@ -872,11 +827,6 @@
       section.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    /* =========================================================================
-     * 6. CONTROLADORES DE EVENTOS
-     * ========================================================================= */
-
-    // Al seleccionar un archivo nuevo, lo cargamos y validamos de inmediato
     document.getElementById("dataFile").addEventListener("change", async (event) => {
       hideMessage();
       const file = event.target.files && event.target.files[0];
@@ -898,7 +848,6 @@
       }
     });
 
-    // Botón "Cargar datos de ejemplo"
     document.getElementById("btnSampleData").addEventListener("click", () => {
       hideMessage();
       const sampleX = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
@@ -917,7 +866,6 @@
       showMessage("Datos de ejemplo cargados. Presiona 'Calcular Splines Cúbicos' o 'Calcular Runge-Kutta (RK4)'.", "info");
     });
 
-    // Asegura que haya un dataset cargado antes de ejecutar cualquier método
     async function ensureDatasetReady() {
       const fileInput = document.getElementById("dataFile");
       const file = fileInput.files && fileInput.files[0];
@@ -939,7 +887,6 @@
       return currentDataset;
     }
 
-    // Botón independiente 1: Calcular Splines Cúbicos
     document.getElementById("btnCalcSpline").addEventListener("click", async () => {
       hideMessage();
       try {
@@ -951,7 +898,6 @@
       }
     });
 
-    // Botón independiente 2: Calcular Runge-Kutta (RK4)
     document.getElementById("btnCalcRK4").addEventListener("click", async () => {
       hideMessage();
       try {
@@ -972,7 +918,6 @@
       }
     });
 
-    // Evaluador interactivo de S(x)
     document.getElementById("btnEvalSpline").addEventListener("click", () => {
       const errEl = document.getElementById("evalErrorText");
       errEl.classList.add("hidden");
@@ -996,7 +941,6 @@
       document.getElementById("evalResultValue").textContent = fmtNum(res, 6);
     });
 
-    // Evitar recarga de formulario al presionar Enter
     document.getElementById("numericalForm").addEventListener("submit", (e) => {
       e.preventDefault();
     });
